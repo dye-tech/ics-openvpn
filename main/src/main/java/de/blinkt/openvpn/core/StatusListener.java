@@ -42,6 +42,7 @@ public class StatusListener implements VpnStatus.LogListener, VpnStatus.ProfileN
         @Override
         public void updateStateString(String state, String msg, int resid, ConnectionStatus
                 level, Intent intent) throws RemoteException {
+            Log.d("StatusListener", "AIDL callback received: state=" + state + ", level=" + level);
             Intent newIntent = reCreateIntent(intent);
             VpnStatus.updateStateString(state, msg, resid, level, newIntent);
         }
@@ -86,26 +87,35 @@ public class StatusListener implements VpnStatus.LogListener, VpnStatus.ProfileN
             try {
                 /* Check if this a local service ... */
                 if (service.queryLocalInterface("de.blinkt.openvpn.core.IServiceStatus") == null) {
-                    // Not a local service
+                    // Not a local service - we're in a different process
                     VpnStatus.setConnectedVPNProfile(serviceStatus.getLastConnectedVPN());
                     VpnStatus.setTrafficHistory(serviceStatus.getTrafficHistory());
                     ParcelFileDescriptor pfd = serviceStatus.registerStatusCallback(mCallback);
-                    DataInputStream fd = new DataInputStream(new ParcelFileDescriptor.AutoCloseInputStream(pfd));
 
-                    /* notify the backend :openvpn process of chagnes in profiles */
+                    /* notify the backend :openvpn process of changes in profiles */
                     VpnStatus.addProfileStateListener(StatusListener.this);
 
-                    short len = fd.readShort();
-                    byte[] buf = new byte[65336];
-                    while (len != 0x7fff) {
-                        fd.readFully(buf, 0, len);
-                        LogItem logitem = new LogItem(buf, len);
-                        VpnStatus.newLogItem(logitem, false);
-                        len = fd.readShort();
-                    }
-                    fd.close();
-                    pfd.close();
-
+                    // Read old log items in a background thread to avoid blocking main thread
+                    // This prevents ANR when the service thread is waiting on VpnStatus.readFileLock
+                    new Thread("StatusListener-LogReader") {
+                        @Override
+                        public void run() {
+                            try {
+                                DataInputStream fd = new DataInputStream(new ParcelFileDescriptor.AutoCloseInputStream(pfd));
+                                short len = fd.readShort();
+                                byte[] buf = new byte[65336];
+                                while (len != 0x7fff) {
+                                    fd.readFully(buf, 0, len);
+                                    LogItem logitem = new LogItem(buf, len);
+                                    VpnStatus.newLogItem(logitem, false);
+                                    len = fd.readShort();
+                                }
+                                fd.close();
+                            } catch (IOException e) {
+                                Log.e("StatusListener", "Error reading log items", e);
+                            }
+                        }
+                    }.start();
 
                 } else {
                     VpnStatus.initLogCache(mCacheDir);
@@ -116,7 +126,7 @@ public class StatusListener implements VpnStatus.LogListener, VpnStatus.ProfileN
                     }
                 }
 
-            } catch (RemoteException | IOException e) {
+            } catch (RemoteException e) {
                 e.printStackTrace();
                 VpnStatus.logException(e);
             }
@@ -133,7 +143,7 @@ public class StatusListener implements VpnStatus.LogListener, VpnStatus.ProfileN
     private Context mContext;
     private String pkgName = "(packageName not yet set)";
 
-    void init(Context c) {
+    public void init(Context c) {
         pkgName = c.getPackageName();
         Intent intent = new Intent(c, OpenVPNStatusService.class);
         intent.setAction(OpenVPNService.START_SERVICE);

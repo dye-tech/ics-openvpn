@@ -281,8 +281,10 @@ public class VpnStatus {
 
 
     public synchronized static void addStateListener(StateListener sl) {
+        android.util.Log.d("VpnStatus", "addStateListener: " + sl.getClass().getSimpleName() + ", current count=" + stateListener.size());
         if (!stateListener.contains(sl)) {
             stateListener.add(sl);
+            android.util.Log.d("VpnStatus", "Added listener, new count=" + stateListener.size());
             if (mLaststate != null)
                 sl.updateState(mLaststate, mLaststatemsg, mLastStateresid, mLastLevel, mLastIntent);
         }
@@ -359,7 +361,9 @@ public class VpnStatus {
 
 
     public synchronized static void removeStateListener(StateListener sl) {
+        android.util.Log.d("VpnStatus", "removeStateListener: " + sl.getClass().getSimpleName() + ", current count=" + stateListener.size(), new Throwable("Stack trace"));
         stateListener.remove(sl);
+        android.util.Log.d("VpnStatus", "Removed listener, new count=" + stateListener.size());
     }
 
 
@@ -401,8 +405,9 @@ public class VpnStatus {
         mLastLevel = level;
         mLastIntent = intent;
 
-
+        android.util.Log.d("VpnStatus", "updateStateString: state=" + state + ", level=" + level + ", listeners=" + stateListener.size());
         for (StateListener sl : stateListener) {
+            android.util.Log.d("VpnStatus", "Notifying listener: " + sl.getClass().getSimpleName());
             sl.updateState(state, msg, resid, level, intent);
         }
         //newLogItem(new LogItem((LogLevel.DEBUG), String.format("New OpenVPN Status (%s->%s): %s",state,level.toString(),msg)));

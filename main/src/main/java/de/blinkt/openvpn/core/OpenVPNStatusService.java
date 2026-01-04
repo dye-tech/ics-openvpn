@@ -164,7 +164,7 @@ public class OpenVPNStatusService extends Service implements VpnStatus.LogListen
 
     @Override
     public void updateState(String state, String logmessage, int localizedResId, ConnectionStatus level, Intent intent) {
-
+        android.util.Log.d("OpenVPNStatusService", "updateState: state=" + state + ", level=" + level);
         mLastUpdateMessage = new UpdateMessage(state, logmessage, localizedResId, level, intent);
         Message msg = mHandler.obtainMessage(SEND_NEW_STATE, mLastUpdateMessage);
         msg.sendToTarget();
